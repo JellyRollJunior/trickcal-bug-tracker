@@ -164,23 +164,3 @@ Auth required for all endpoints & socket events execept /auth routes
 | 'ticket:updated-assignee'     | { updatedBy, previousAssignee, ticket } | notify ticket assignee updated      |                 |
 | 'ticket:moved'                | { movedBy, previousSectionId, ticket }  | notify ticket moved                 |                 |
 | 'ticket:deleted'              | { deletedBy, ticket }                   | notify ticket deleted               |                 |
-
-## Neat Bugs
-
-- Database Prisma migration desync
-    - Developing on local DB and testing on docker container DB instance causes migration drift
-    - On docker compose server startup, execute prisma migration deploy to ensure DB sync
-- Instanceof does not work on data received server!
-    - Network serialization (JSON) strips prototype chains
-    - Instanceof works by checking of our objects prototype is the same instance as the constructors
-        - Object.getPrototypeOf(obj) === Constructor.prototype
-- Infinitely joining room
-    - Root cause: Forgot to use useCallback on joinRoom function
-    - everytime a state updates, joinRoom is recreated
-    - joinRoom is called again each time it is recreated
-- Debugging circular import with vite --debug hmr
-- Repeated auth check on every window refocus
-    - Login page checks if user is logged in already by checking if token exists & calling /me
-    - Tanstack refires on window refocus by default
-    - Result: Loading animation displayed while auth checking displayed on every window refocus
-    - Solution: create new query which doesnt refire on refocus for auth checking

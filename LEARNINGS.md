@@ -1,6 +1,78 @@
+## Decision Rationales
+
+- Shared package. Why a monorepo and a shared Zod/DTO package?
+    - To maintain parity between data passed between client / server interactions
+    - Catching schema drift before runtime (improper typing of DTOs -> compiltime error)
+    - Tradeoff -> extra work maintaining another package
+- Socket vs route for ticket moves & receiving board updates from server
+    - High frequency plus the UI can proceed optimistically on board updates
+    - Create, edit and delete go over REST and then broadcast -> Create/Edit/Delete is not data loss toleratant and require strict delivery guarantees
+- Controller layering "Don't add layers for no reason"
+    - layers: router -> controller -> service -> query
+    - Router: maps routes and attaches middleware (auth, request shape/type validation, e.g. userId is a string)
+    - Controller: performs semantic validation (e.g. userId is UUID), extracts inputs, calls the service, sends the HTTP response, and triggers any real-time updates
+    - Service: business logic (rules and data manipulation)
+    - Query: db queries
+- Fractional Indexing vs Integers
+    - Integers: cost is updating all subsequent entries
+    - Fractional indexing: cost is computing new order using previous & next order
+- Presence tracking
+    - on join room, store user id & name
+    - on join room, list of viewers in current room sent to user
+    - on new user joining current room, updated list of viewers emited to all users in room
+- Rate limiting
+    - IP & username rate limiting
+    - Consumes points on login failure
+    - Stores points on Redis
+- Optimistic update and rollback
+    - on ticket move send to server
+    - modify board state with ticket moved to new position
+    - success: invalidate query onSettled to retrieve updated state
+    - failure: invalidate query onSettled to retrieve old state, display error message
+- Error pipeline
+    - client handling server error:
+        1. resolve error
+            - parse error with union of known errors from shared folder
+            - parse success: re-throw error from client (so we can use instanceOf on the error)
+            - parse failure: throw generic error
+        2. generic error handler
+            - redirect to login on auth error, toast various messages on other errors
+        3. api client resolves error on server error -> api client consumer can choose how to handle error
+- what would you do differently?
+    - External drag library
+        - Native HTML5 drag. onDragEnd doesn't fire if the component unmounts mid-drag. "Use custom drag next time" is a fine answer, but have the reason ready.
+    - Implement token expiry
+    - Separate board metadata endpoint
+    - Concurrent moves. Two users drop tickets in the same slot at the same time
+        - could end up with two of the same order when using fractional indexing
+        - solution:
+            - make order unique for each section
+            - one of the users will receive an error for their move
+
+## Neat Bugs
+
+- Database Prisma migration desync
+    - Developing on local DB and testing on docker container DB instance causes migration drift
+    - On docker compose server startup, execute prisma migration deploy to ensure DB sync
+- Instanceof does not work on data received server!
+    - Network serialization (JSON) strips prototype chains
+    - Instanceof works by checking of our objects prototype is the same instance as the constructors
+        - Object.getPrototypeOf(obj) === Constructor.prototype
+- Infinitely joining room
+    - Root cause: Forgot to use useCallback on joinRoom function
+    - everytime a state updates, joinRoom is recreated
+    - joinRoom is called again each time it is recreated
+- Debugging circular import with vite --debug hmr
+- Repeated auth check on every window refocus
+    - Login page checks if user is logged in already by checking if token exists & calling /me
+    - Tanstack refires on window refocus by default
+    - Result: Loading animation displayed while auth checking displayed on every window refocus
+    - Solution: create new query which doesnt refire on refocus for auth checking
+
 ## Learning Outcomes
 
 #### Overarching
+
 - Solidify TypeScript Prisma Zod shared workflow
     - Shared defines:
         - Socket events
@@ -22,6 +94,7 @@
         - Configure frontend & backend URI values
 
 #### Backend
+
 - Prisma indexing
     - foreign keys not indexed by default
     - indexing based on actual query patterns, not defensively on every column
@@ -61,11 +134,12 @@
     - Using [rate-limiter-flexible](https://github.com/animir/node-rate-limiter-flexible) & Redis
     - Only consume points on auth failure
     - Reset points on auth success
-- Horizontal Scaling
+- Horizontal Scaling (untested)
     - Sessions: redis + [connect-redis](https://github.com/tj/connect-redis) + express-session
     - SocketIO: redis + [@socketio/redis-adapter](https://socket.io/docs/v4/redis-adapter/)
 
 #### Frontend
+
 - Background image component w/ fixed positioning
 - React Query (TanStack Query)
     - Query client setup + defaults, useQuery, useMutation, query/cache invalidation
