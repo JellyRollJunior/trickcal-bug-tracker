@@ -4,6 +4,26 @@
     - To maintain parity between data passed between client / server interactions
     - Catching schema drift before runtime (improper typing of DTOs -> compiltime error)
     - Tradeoff -> extra work maintaining another package
+- Turborepo monorepo
+    - configure server/client/shared workspaces
+    - configure turbo repo build commands -> delegates building to workspaces
+- Docker
+    - build stages to take advantage of layer caching
+        - base: 
+            - setup workspace
+        - install: 
+            - copy client/server & shared dependency lists
+            - install dependencies
+        - build:
+            - copy dependencies & source code
+            - build
+        - runtime:
+            - copy built dist files & run
+            - client: serve static built dist files with nginx
+    - dockerfile for building client, server
+        - client & server use shared as dependency
+    - docker compose to link client, server, redis, postgres db
+        - server depends on postgres db & redis
 - Socket vs route for ticket moves & receiving board updates from server
     - High frequency plus the UI can proceed optimistically on board updates
     - Create, edit and delete go over REST and then broadcast -> Create/Edit/Delete is not data loss toleratant and require strict delivery guarantees
